@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>✨ Numeria - Fantasy Kingdom Math Quest</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&family=Cinzel:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @keyframes fall { 0% { transform: translateY(0) rotate(0deg); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg); opacity: 0; } }
+    @keyframes popIn { 0% { transform: scale(0) rotate(-10deg); opacity: 0; } 60% { transform: scale(1.15) rotate(3deg); } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+    @keyframes shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+    @keyframes pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+    @keyframes slideUp { 0% { transform: translateY(40px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+    @keyframes glow { 0%, 100% { box-shadow: 0 0 15px rgba(168,85,247,0.4); } 50% { box-shadow: 0 0 30px rgba(168,85,247,0.7); } }
+    @keyframes floatBubble { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-18px) scale(1.05); } }
+    @keyframes titleShimmer { 0% { background-position: -200% center; } 100% { background-position: 200% center; } }
+    @keyframes streakBounce { 0% { transform: scale(0.8); } 50% { transform: scale(1.2); } 100% { transform: scale(1); } }
+    @keyframes sparkle { 0%, 100% { opacity: 0.3; transform: scale(0.8) rotate(0deg); } 50% { opacity: 1; transform: scale(1.2) rotate(180deg); } }
+    @keyframes pieSlice { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Nunito', sans-serif;
+      background: linear-gradient(135deg, #2d1b4e 0%, #4a1e5c 40%, #1e3a5f 100%);
+      min-height: 100vh;
+      color: #fff;
+      overflow-x: hidden;
+    }
+    #root { min-height: 100vh; }
+    #particle-canvas { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="particle-canvas"></canvas>
+  <div id="root"></div>
+
+  <script type="text/babel">
+  const { useState, useEffect, useCallback, useRef, useMemo } = React;
+
+  // ─── AUDIO ENGINE ────────────────────────────────────────
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playSound(type) {
+    try {
+      const ctx = getAudio();
+      const t = ctx.currentTime;
+
+      const schedule = {
+        correct: () => {
+          [523, 659, 784, 1047].forEach((f, i) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sine';
+            o.frequency.setValueAtTime(f, t + i * 0.1);
+            g.gain.setValueAtTime(0.25, t + i * 0.1);
+            g.gain.exponentialRampToValueAtTime(0.01, t + i * 0.1 + 0.2);
+            o.start(t + i * 0.1); o.stop(t + i * 0.1 + 0.25);
+          });
+        },
+        wrong: () => {
+          const o = ctx.createOscillator(); const g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination);
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(220, t);
+          o.frequency.exponentialRampToValueAtTime(150, t + 0.3);
+          g.gain.setValueAtTime(0.2, t);
+          g.gain.exponentialRampToValueAtTime(0.01, t + 0.3);
+          o.start(t); o.stop(t + 0.35);
+        },
+        tap: () => {
+          const o = ctx.createOscillator(); const g = ctx.createGain();
+          o.connect(g); g.connect(ctx.destination);
+          o.type = 'sine';
+          o.frequency.setValueAtTime(600, t);
+          o.frequency.exponentialRampToValueAtTime(400, t + 0.08);
+          g.gain.setValueAtTime(0.2, t);
+          g.gain.exponentialRampToValueAtTime(0.01, t + 0.1);
+          o.start(t); o.stop(t + 0.12);
+        },
+        levelUp: () => {
+          [440, 554, 659, 880].forEach((f, i) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(f, t + i * 0.15);
+            g.gain.setValueAtTime(0.3, t + i * 0.15);
+            g.gain.exponentialRampToValueAtTime(0.01, t + i * 0.15 + 0.25);
+            o.start(t + i * 0.15); o.stop(t + i * 0.15 + 0.3);
+          });
+        },
+        streak: () => {
+          [659, 784, 987].forEach((f, i) => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sine';
+            o.frequency.setValueAtTime(f, t + i * 0.07);
+            g.gain.setValueAtTime(0.2, t + i * 0.07);
+            g.gain.exponentialRampToValueAtTime(0.01, t + i * 0.07 + 0.12);
+            o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.15);
+          });
+        }
+      };
+      if (schedule[type]) schedule[type]();
+    } catch(e) {}
+  }
+
+  // ─── PARTICLE BACKGROUND ─────────────────────────────────
+  function ParticleCanvas() {
+    useEffect(() => {
+      const canvas = document.getElementById('particle-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      let animId;
+      const particles = [];
+
+      function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+      resize();
+      window.addEventListener('resize', resize);
+
+      const symbols = ['✦','⬡','✧','◇','⭐','✵','🔮','💫'];
+      for (let i = 0; i < 50; i++) {
+        particles.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: (Math.random() - 0.5) * 0.4,
+          size: 4 + Math.random() * 14,
+          symbol: symbols[Math.floor(Math.random() * symbols.length)],
+          alpha: 0.1 + Math.random() * 0.25,
+          hue: 260 + Math.random() * 60
+        });
+      }
+
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.x += p.vx; p.y += p.vy;
+          if (p.x < 0) p.x = canvas.width;
+          if (p.x > canvas.width) p.x = 0;
+          if (p.y < 0) p.y = canvas.height;
+          if (p.y > canvas.height) p.y = 0;
+          ctx.save();
+          ctx.globalAlpha = p.alpha;
+          ctx.fillStyle = `hsl(${p.hue}, 60%, 70%)`;
+          ctx.font = `${p.size}px serif`;
+          ctx.textBaseline = 'middle';
+          ctx.fillText(p.symbol, p.x, p.y);
+          ctx.restore();
+        });
+        animId = requestAnimationFrame(animate);
+      }
+      animate();
+      return () => { cancelAnimationFrame(animId); window.removeEventListener('resize', resize); };
+    }, []);
+    return null;
+  }
+
+  // ─── CELEBRATION OVERLAY ─────────────────────────────────
+  function Celebration({ active }) {
+    const [particles, setParticles] = useState([]);
+    useEffect(() => {
+      if (active) {
+        const emojis = ['⭐','🌟','✨','💫','🎉','🎈','💎','🏆','👑','🔮','✨','🪄'];
+        setParticles(Array.from({length: 30}, (_, i) => ({
+          id: i,
+          emoji: emojis[Math.floor(Math.random() * emojis.length)],
+          left: Math.random() * 100,
+          delay: Math.random() * 0.4,
+          duration: 1.2 + Math.random() * 1
+        })));
+        const t = setTimeout(() => setParticles([]), 2500);
+        return () => clearTimeout(t);
+      }
+    }, [active]);
+
+    return (
+      <div style={{ position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 999 }}>
+        <style>{`@keyframes celebFall { 0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; } 100% { transform: translateY(100vh) rotate(720deg) scale(0.5); opacity: 0; } }`}</style>
+        {particles.map(p => (
+          <div key={p.id} style={{
+            position: 'absolute', left: `${p.left}%`, top: '-60px',
+            fontSize: '36px', animation: `celebFall ${p.duration}s ease-out ${p.delay}s forwards`
+          }}>{p.emoji}</div>
+        ))}
+      </div>
+    );
+  }
+
+  // ─── MATH UTILITIES ──────────────────────────────────────
+  function randInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+  function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+  function simplifyFraction(num, denom) {
+    const g = gcd(Math.abs(num), Math.abs(denom));
+    return { num: num / g, denom: denom / g };
+  }
+  function fractionToString(num, denom) {
+    const { num: n, denom: d } = simplifyFraction(num, denom);
+    if (d === 1) return `${n}`;
+    return `${n}/${d}`;
+  }
+
+  // ─── DIFFICULTY PARAMETERS ───────────────────────────────
+  function getDifficultyParams(level) {
+    if (level <= 2) return { maxDenom: 6, maxNum: 5, allowMixed: false, decimals: 1, wordComplexity: 1 };
+    if (level <= 4) return { maxDenom: 8, maxNum: 10, allowMixed: false, decimals: 2, wordComplexity: 2 };
+    if (level <= 6) return { maxDenom: 12, maxNum: 12, allowMixed: true, decimals: 2, wordComplexity: 3 };
+    if (level <= 8) return { maxDenom: 16, maxNum: 20, allowMixed: true, decimals: 3, wordComplexity: 4 };
+    return { maxDenom: 20, maxNum: 30, allowMixed: true, decimals: 3, wordComplexity: 5 };
+  }
+
+  // ─── MODE 1: SPELL WEAVING (FRACTIONS) ──────────────────
+  function genSpellWeaving(level) {
+    const p = getDifficultyParams(level);
+    const ops = ['+', '-'];
+    if (level > 3) ops.push('×');
+    const op = ops[randInt(0, ops.length - 1)];
+
+    // Generate two fractions
+    const d1 = randInt(2, p.maxDenom);
+    const d2 = randInt(2, p.maxDenom);
+    const n1 = randInt(1, d1 - 1);
+    const n2 = randInt(1, d2 - 1);
+
+    let resultNum, resultDenom;
+    switch (op) {
+      case '+':
+        resultNum = n1 * d2 + n2 * d1;
+        resultDenom = d1 * d2;
+        break;
+      case '-':
+        resultNum = n1 * d2 - n2 * d1;
+        resultDenom = d1 * d2;
+        if (resultNum < 0) { resultNum = n2 * d1 - n1 * d2; } // ensure positive
+        break;
+      case '×':
+        resultNum = n1 * n2;
+        resultDenom = d1 * d2;
+        break;
+    }
+
+    const simplified = simplifyFraction(resultNum, resultDenom);
+    const display = `${fractionToString(n1, d1)} ${op} ${fractionToString(n2, d2)}`;
+    
+    return {
+      display,
+      f1: { num: n1, denom: d1 },
+      f2: { num: n2, denom: d2 },
+      op,
+      answer: fractionToString(simplified.num, simplified.denom),
+      answerNum: simplified.num,
+      answerDenom: simplified.denom,
+      explanation: `${display} = ${fractionToString(resultNum, resultDenom)}${resultNum !== simplified.num ? ` = ${fractionToString(simplified.num, simplified.denom)}` : ''}`
+    };
+  }
+
+  // ─── MODE 2: POTION BREWING (DECIMALS) ──────────────────
+  function genPotionBrewing(level) {
+    const p = getDifficultyParams(level);
+    const ops = ['+', '-', '×'];
+    const op = ops[randInt(0, ops.length - 1)];
+    
+    const decimals = p.decimals;
+    const factor = Math.pow(10, decimals);
+    
+    const a = (randInt(1, p.maxNum * 10) / 10).toFixed(decimals);
+    const b = (randInt(1, p.maxNum * 10) / 10).toFixed(decimals);
+    
+    let result;
+    switch (op) {
+      case '+': result = (parseFloat(a) + parseFloat(b)).toFixed(decimals); break;
+      case '-': result = Math.max(0, parseFloat(a) - parseFloat(b)).toFixed(decimals); break;
+      case '×': result = (parseFloat(a) * parseFloat(b)).toFixed(decimals + 1); break;
+    }
+
+    return {
+      display: `${a} ${op} ${b}`,
+      a: parseFloat(a),
+      b: parseFloat(b),
+      op,
+      answer: parseFloat(result),
+      explanation: `${a} ${op} ${b} = ${result}`
+    };
+  }
+
+  // ─── MODE 3: KINGDOM BUILDER (RATIOS) ───────────────────
+  function genKingdomBuilder(level) {
+    const p = getDifficultyParams(level);
+    
+    const types = ['unitRate', 'scaling', 'compare'];
+    const type = types[randInt(0, types.length - 1)];
+    
+    if (type === 'unitRate') {
+      const units = randInt(2, p.maxNum);
+      const total = units * randInt(2, 10);
+      const rate = total / units;
+      const newUnits = randInt(3, p.maxNum + 5);
+      const answer = rate * newUnits;
+      
+      return {
+        display: `If ${units} potions cost ${total} gold, how much do ${newUnits} potions cost?`,
+        answer: Math.round(answer),
+        explanation: `Unit rate: ${total}÷${units} = ${rate} gold per potion. ${newUnits} potions = ${newUnits}×${rate} = ${answer} gold`
+      };
+    } else if (type === 'scaling') {
+      const a = randInt(2, 8);
+      const b = randInt(2, 8);
+      const scaleA = randInt(2, 5);
+      const scaleB = (b * scaleA) / a;
+      
+      if (!Number.isInteger(scaleB)) {
+        // retry with better numbers
+        const ratio = randInt(2, 5);
+        const val1 = randInt(2, 6);
+        const val2 = val1 * ratio;
+        const scale = randInt(2, 4);
+        const answer = val2 * scale;
+        return {
+          display: `A recipe needs ${val1} cups flour for ${val2} cookies. How many cookies for ${val1 * scale} cups flour?`,
+          answer: answer,
+          explanation: `Ratio is ${val1}:${val2}. Scale by ${scale}: ${val1 * scale}:${answer}`
+        };
+      }
+      
+      return {
+        display: `If ${a}:${b} is the ratio, what pairs with ${scaleA * a}?`,
+        answer: Math.round(scaleB * a),
+        explanation: `${a}:${b} scaled by ${scaleA} = ${scaleA * a}:${scaleB * a}`
+      };
+    } else {
+      const r1a = randInt(2, 8);
+      const r1b = randInt(2, 8);
+      const r2a = randInt(2, 8);
+      const r2b = randInt(2, 8);
+      const val1 = r1a / r1b;
+      const val2 = r2a / r2b;
+      const answer = val1 > val2 ? 1 : val1 < val2 ? 2 : 0;
+      
+      return {
+        display: `Which ratio is larger: ${r1a}/${r1b} or ${r2a}/${r2b}?`,
+        answerType: 'choice',
+        choices: [`${r1a}/${r1b}`, `${r2a}/${r2b}`, 'Equal'],
+        answer: answer,
+        explanation: `${r1a}/${r1b} = ${val1.toFixed(2)}, ${r2a}/${r2b} = ${val2.toFixed(2)}`
+      };
+    }
+  }
+
+  // ─── MODE 4: QUEST CHALLENGES (WORD PROBLEMS) ───────────
+  function genQuestChallenge(level) {
+    const p = getDifficultyParams(level);
+    
+    const scenarios = [
+      () => {
+        const knights = randInt(3, 10);
+        const swords = randInt(2, 5);
+        const total = knights * swords;
+        return {
+          display: `Each knight carries ${swords} swords. If there are ${knights} knights, how many swords total?`,
+          answer: total,
+          explanation: `${knights} knights × ${swords} swords each = ${total} swords`
+        };
+      },
+      () => {
+        const dragons = randInt(2, 6);
+        const gold = randInt(10, 50);
+        const heroes = randInt(2, 5);
+        const total = dragons * gold;
+        const perHero = Math.floor(total / heroes);
+        return {
+          display: `${dragons} dragons hoard ${gold} gold each. If ${heroes} heroes split it equally, how much does each hero get?`,
+          answer: perHero,
+          explanation: `Total: ${dragons}×${gold} = ${total} gold. Each hero: ${total}÷${heroes} = ${perHero} gold`
+        };
+      },
+      () => {
+        const apples = randInt(10, 30);
+        const eaten = randInt(3, apples - 2);
+        const left = apples - eaten;
+        return {
+          display: `A wizard had ${apples} magic apples. After using ${eaten} for spells, how many remain?`,
+          answer: left,
+          explanation: `${apples} - ${eaten} = ${left} apples`
+        };
+      },
+      () => {
+        const price = randInt(5, 20);
+        const items = randInt(3, 8);
+        const budget = randInt(price * items + 10, price * items + 50);
+        const canBuy = Math.floor(budget / price);
+        return {
+          display: `Potions cost ${price} gold each. With ${budget} gold, how many can you buy?`,
+          answer: canBuy,
+          explanation: `${budget} ÷ ${price} = ${canBuy} potions (with some gold left over)`
+        };
+      },
+      () => {
+        const length = randInt(4, 12);
+        const width = randInt(3, 10);
+        const area = length * width;
+        return {
+          display: `A kingdom garden is ${length} meters long and ${width} meters wide. What's its area?`,
+          answer: area,
+          explanation: `Area = length × width = ${length} × ${width} = ${area} square meters`
+        };
+      }
+    ];
+    
+    const scenario = scenarios[randInt(0, scenarios.length - 1)];
+    return scenario();
+  }
+
+  // ─── CHOICE GENERATOR ────────────────────────────────────
+  function generateChoices(correct, count = 4, isDecimal = false) {
+    const choices = new Set([correct]);
+    while (choices.size < count) {
+      let offset = randInt(1, Math.max(1, Math.abs(correct) * 0.3));
+      if (isDecimal) offset = offset / 10;
+      let wrong = isDecimal 
+        ? parseFloat((parseFloat(correct) + (Math.random() < 0.5 ? offset : -offset)).toFixed(2))
+        : Math.round(correct + (Math.random() < 0.5 ? offset : -offset));
+      if (wrong !== correct && wrong > 0) choices.add(wrong);
+    }
+    return [...choices].sort(() => Math.random() - 0.5);
+  }
+
+  function generateFractionChoices(correctNum, correctDenom, count = 4) {
+    const correct = fractionToString(correctNum, correctDenom);
+    const choices = new Set([correct]);
+    
+    while (choices.size < count) {
+      const offset = randInt(1, 3);
+      const wrongNum = correctNum + (Math.random() < 0.5 ? offset : -offset);
+      const wrongDenom = correctDenom + randInt(-2, 2);
+      if (wrongNum > 0 && wrongDenom > 1) {
+        choices.add(fractionToString(wrongNum, wrongDenom));
+      }
+    }
+    return [...choices].sort(() => Math.random() - 0.5);
+  }
+
+  // ─── PIE CHART COMPONENT ─────────────────────────────────
+  function PieChart({ num, denom }) {
+    const percentage = (num / denom) * 100;
+    const circumference = 2 * Math.PI * 40;
+    const offset = circumference - (percentage / 100) * circumference;
+
+    return (
+      <svg width="100" height="100" style={{ margin: '8px' }}>
+        <circle cx="50" cy="50" r="40" fill="rgba(255,255,255,0.1)" stroke="rgba(255,255,255,0.3)" strokeWidth="2" />
+        <circle
+          cx="50" cy="50" r="40" fill="none"
+          stroke="#a78bfa" strokeWidth="8"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          transform="rotate(-90 50 50)"
+          style={{ transition: 'stroke-dashoffset 0.5s ease' }}
+        />
+        <text x="50" y="55" textAnchor="middle" fill="#fff" fontSize="16" fontWeight="700">
+          {fractionToString(num, denom)}
+        </text>
+      </svg>
+    );
+  }
+
+  // ─── DIFFICULTY LABELS ───────────────────────────────────
+  const DIFF_LABELS = ['', 'Novice', 'Apprentice', 'Adept', 'Scholar', 'Expert', 'Sage', 'Master', 'Archmage', 'Legend', 'Mythic'];
+  const DIFF_COLORS = ['','#8b5cf6','#a78bfa','#c4b5fd','#06b6d4','#14b8a6','#10b981','#f59e0b','#ef4444','#ec4899','#fbbf24'];
+
+  // ─── GAME MODES ──────────────────────────────────────────
+  const MODES = [
+    { id: 'spells',   label: 'Spell Weaving', icon: '🪄', desc: 'Master fraction magic!', color: '#8b5cf6' },
+    { id: 'potions',  label: 'Potion Brewing', icon: '🧪', desc: 'Mix decimal potions!',  color: '#06b6d4' },
+    { id: 'kingdom',  label: 'Kingdom Builder', icon: '🏰', desc: 'Build with ratios!',   color: '#10b981' },
+    { id: 'quests',   label: 'Quest Challenges', icon: '⚔️', desc: 'Solve word quests!', color: '#f59e0b' },
+  ];
+
+  // ─── LOCAL STORAGE ───────────────────────────────────────
+  function loadProgress() {
+    try {
+      const data = localStorage.getItem('numeria_progress');
+      return data ? JSON.parse(data) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveProgress(mode, data) {
+    try {
+      const progress = loadProgress();
+      progress[mode] = { ...progress[mode], ...data, lastPlayed: Date.now() };
+      localStorage.setItem('numeria_progress', JSON.stringify(progress));
+    } catch {}
+  }
+
+  // ─── MAIN APP ────────────────────────────────────────────
+  function App() {
+    const [screen, setScreen] = useState('home');
+    const [mode, setMode] = useState(null);
+    const [level, setLevel] = useState(1);
+    const [score, setScore] = useState(0);
+    const [streak, setStreak] = useState(0);
+    const [bestStreak, setBestStreak] = useState(0);
+    const [lives, setLives] = useState(3);
+    const [question, setQuestion] = useState(null);
+    const [feedback, setFeedback] = useState(null);
+    const [celebrate, setCelebrate] = useState(false);
+    const [levelUpMsg, setLevelUpMsg] = useState(false);
+    const [questionsInLevel, setQuestionsInLevel] = useState(0);
+    const [totalCorrect, setTotalCorrect] = useState(0);
+
+    const genQuestion = useCallback(() => {
+      let q;
+      switch (mode) {
+        case 'spells':  q = genSpellWeaving(level); break;
+        case 'potions': q = genPotionBrewing(level); break;
+        case 'kingdom': q = genKingdomBuilder(level); break;
+        case 'quests':  q = genQuestChallenge(level); break;
+      }
+      
+      if (q) {
+        if (!q.choices && !q.answerType) {
+          if (mode === 'spells') {
+            q.choices = generateFractionChoices(q.answerNum, q.answerDenom, 4);
+          } else if (mode === 'potions') {
+            q.choices = generateChoices(q.answer, 4, true);
+          } else {
+            q.choices = generateChoices(q.answer, 4);
+          }
+        }
+      }
+      setQuestion(q);
+    }, [mode, level]);
+
+    function startGame(selectedMode) {
+      setMode(selectedMode);
+      setScreen('game');
+      setLevel(1);
+      setScore(0);
+      setStreak(0);
+      setBestStreak(0);
+      setLives(3);
+      setFeedback(null);
+      setCelebrate(false);
+      setLevelUpMsg(false);
+      setQuestionsInLevel(0);
+      setTotalCorrect(0);
+    }
+
+    useEffect(() => {
+      if (screen === 'game' && mode) genQuestion();
+    }, [screen, mode, genQuestion]);
+
+    function handleAnswer(ans) {
+      if (feedback) return;
+      playSound('tap');
+      
+      let isCorrect;
+      if (question.answerType === 'choice') {
+        isCorrect = parseInt(ans) === question.answer;
+      } else if (typeof question.answer === 'string') {
+        isCorrect = String(ans) === String(question.answer);
+      } else {
+        isCorrect = parseFloat(ans) === parseFloat(question.answer);
+      }
+
+      if (isCorrect) {
+        playSound('correct');
+        setFeedback({ type: 'correct', explanation: question.explanation });
+        setCelebrate(true);
+        setTimeout(() => setCelebrate(false), 1200);
+
+        const newStreak = streak + 1;
+        setStreak(newStreak);
+        if (newStreak > bestStreak) setBestStreak(newStreak);
+        if (newStreak > 0 && newStreak % 3 === 0) playSound('streak');
+
+        const bonusPoints = newStreak >= 5 ? 20 : newStreak >= 3 ? 15 : 10;
+        setScore(s => s + bonusPoints);
+        setTotalCorrect(t => t + 1);
+
+        const nextQiL = questionsInLevel + 1;
+        setQuestionsInLevel(nextQiL);
+
+        if (nextQiL >= 5 && level < 10) {
+          const newLevel = level + 1;
+          setLevel(newLevel);
+          setQuestionsInLevel(0);
+          setLevelUpMsg(true);
+          playSound('levelUp');
+          setTimeout(() => setLevelUpMsg(false), 1800);
+        }
+
+        setTimeout(() => { setFeedback(null); genQuestion(); }, 2000);
+      } else {
+        playSound('wrong');
+        setFeedback({ type: 'wrong', explanation: question.explanation });
+        setStreak(0);
+        const newLives = lives - 1;
+        setLives(newLives);
+        
+        if (newLives <= 0) {
+          saveProgress(mode, { highScore: Math.max(score, loadProgress()[mode]?.highScore || 0), bestStreak: Math.max(bestStreak, loadProgress()[mode]?.bestStreak || 0) });
+          setTimeout(() => setScreen('gameover'), 1500);
+        } else {
+          setTimeout(() => { setFeedback(null); genQuestion(); }, 2500);
+        }
+      }
+    }
+
+    function goHome() {
+      setScreen('home');
+      setMode(null);
+      setQuestion(null);
+    }
+
+    if (screen === 'home') return <HomeScreen onStart={startGame} />;
+    if (screen === 'gameover') return <GameOverScreen score={score} level={level} bestStreak={bestStreak} totalCorrect={totalCorrect} mode={mode} onRestart={() => startGame(mode)} onHome={goHome} />;
+
+    return (
+      <div style={{ minHeight: '100vh', position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '16px', maxWidth: 600, margin: '0 auto' }}>
+        <ParticleCanvas />
+        <Celebration active={celebrate} />
+        {levelUpMsg && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 998, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,15,35,0.85)', animation: 'popIn 0.3s ease' }}>
+            <div style={{ background: 'linear-gradient(135deg, #8b5cf6, #a78bfa)', borderRadius: 24, padding: '40px 60px', textAlign: 'center', boxShadow: '0 0 60px rgba(139,92,246,0.6)' }}>
+              <div style={{ fontSize: 60 }}>👑</div>
+              <div style={{ fontSize: 32, fontFamily: 'Cinzel, serif', fontWeight: 700 }}>Level {level}!</div>
+              <div style={{ fontSize: 18, opacity: 0.9, marginTop: 6 }}>{DIFF_LABELS[Math.min(level, DIFF_LABELS.length-1)]}</div>
+            </div>
+          </div>
+        )}
+
+        <div style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <button onClick={goHome} style={{ background: 'rgba(255,255,255,0.1)', border: 'none', color: '#fff', borderRadius: 20, padding: '8px 16px', cursor: 'pointer', fontSize: 14, fontFamily: 'Nunito, sans-serif', fontWeight: 700 }}>← Home</button>
+          <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 18, fontWeight: 800 }}>✨ {score}</span>
+            <span style={{ fontSize: 18, fontWeight: 800 }}>🔥 {streak}</span>
+            <span style={{ fontSize: 18, fontWeight: 800 }}>{'❤️'.repeat(lives)}{'🖤'.repeat(3 - lives)}</span>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 10, marginBottom: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span style={{ background: MODES.find(m => m.id === mode)?.color, color: '#fff', borderRadius: 20, padding: '4px 14px', fontSize: 13, fontWeight: 700 }}>
+            {MODES.find(m => m.id === mode)?.icon} {MODES.find(m => m.id === mode)?.label}
+          </span>
+          <span style={{ background: 'rgba(255,255,255,0.12)', borderRadius: 20, padding: '4px 14px', fontSize: 13, fontWeight: 700 }}>
+            Level {level} — {DIFF_LABELS[Math.min(level, DIFF_LABELS.length-1)]}
+          </span>
+        </div>
+
+        <div style={{ width: '100%', height: 8, background: 'rgba(255,255,255,0.12)', borderRadius: 4, marginBottom: 20, overflow: 'hidden' }}>
+          <div style={{ height: '100%', width: `${(questionsInLevel / 5) * 100}%`, background: 'linear-gradient(90deg, #8b5cf6, #c4b5fd)', borderRadius: 4, transition: 'width 0.4s ease' }} />
+        </div>
+
+        {question && (
+          <div style={{ width: '100%', background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)', borderRadius: 24, border: '1px solid rgba(255,255,255,0.12)', padding: 28, textAlign: 'center', animation: 'slideUp 0.35s ease', marginBottom: 24 }}>
+            {mode === 'spells' && <SpellWeavingQ question={question} onAnswer={handleAnswer} feedback={feedback} />}
+            {mode === 'potions' && <PotionBrewingQ question={question} onAnswer={handleAnswer} feedback={feedback} />}
+            {mode === 'kingdom' && <KingdomBuilderQ question={question} onAnswer={handleAnswer} feedback={feedback} />}
+            {mode === 'quests' && <QuestChallengeQ question={question} onAnswer={handleAnswer} feedback={feedback} />}
+          </div>
+        )}
+
+        {feedback && (
+          <div style={{
+            background: feedback.type === 'correct' ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)',
+            border: `2px solid ${feedback.type === 'correct' ? 'rgba(16,185,129,0.5)' : 'rgba(239,68,68,0.5)'}`,
+            borderRadius: 16, padding: '14px 24px', animation: 'popIn 0.25s ease',
+            maxWidth: '100%'
+          }}>
+            <div style={{ fontSize: 18, fontWeight: 800, color: feedback.type === 'correct' ? '#6ee7b7' : '#fca5a5', marginBottom: 6 }}>
+              {feedback.type === 'correct' ? (streak >= 3 ? `🔥 ${streak}-Streak! +${streak >= 5 ? 20 : 15} pts` : '✅ Excellent! +10 pts') : '❌ Not quite!'}
+            </div>
+            <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.8)' }}>
+              {feedback.explanation}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ─── QUESTION COMPONENTS ─────────────────────────────────
+  function ChoiceButtons({ choices, onAnswer, feedback, correctAnswer }) {
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 12, marginTop: 24 }}>
+        {choices.map((c, i) => (
+          <button key={i} disabled={!!feedback} onClick={() => onAnswer(c)} style={{
+            background: feedback ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.1)',
+            border: '2px solid rgba(255,255,255,0.2)',
+            color: '#fff', borderRadius: 16, padding: '16px 12px', fontSize: 24,
+            fontFamily: 'Fredoka, sans-serif', fontWeight: 700, cursor: feedback ? 'default' : 'pointer',
+            transition: 'all 0.2s'
+          }}
+            onMouseEnter={e => { if (!feedback) { e.target.style.background = 'rgba(139,92,246,0.35)'; e.target.style.transform = 'scale(1.05)'; }}}
+            onMouseLeave={e => { e.target.style.background = 'rgba(255,255,255,0.1)'; e.target.style.transform = 'scale(1)'; }}
+          >{c}</button>
+        ))}
+      </div>
+    );
+  }
+
+  function SpellWeavingQ({ question, onAnswer, feedback }) {
+    return (
+      <div>
+        <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>🪄 Weave the fraction spell!</div>
+        <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+          <PieChart num={question.f1.num} denom={question.f1.denom} />
+          <span style={{ fontSize: 36, color: '#a78bfa' }}>{question.op}</span>
+          <PieChart num={question.f2.num} denom={question.f2.denom} />
+          <span style={{ fontSize: 36, color: '#fbbf24' }}>=</span>
+          <span style={{ fontSize: 42, color: '#fbbf24' }}>?</span>
+        </div>
+        <div style={{ fontSize: 28, fontFamily: 'Fredoka, sans-serif', fontWeight: 700, color: '#c4b5fd', marginBottom: 8 }}>
+          {question.display} = ?
+        </div>
+        <ChoiceButtons choices={question.choices} onAnswer={onAnswer} feedback={feedback} correctAnswer={question.answer} />
+      </div>
+    );
+  }
+
+  function PotionBrewingQ({ question, onAnswer, feedback }) {
+    return (
+      <div>
+        <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>🧪 Mix the decimal potion!</div>
+        <div style={{ fontSize: 36, fontFamily: 'Fredoka, sans-serif', fontWeight: 700, color: '#7dd3fc', marginBottom: 20 }}>
+          {question.display} = ?
+        </div>
+        <ChoiceButtons choices={question.choices} onAnswer={onAnswer} feedback={feedback} correctAnswer={question.answer} />
+      </div>
+    );
+  }
+
+  function KingdomBuilderQ({ question, onAnswer, feedback }) {
+    if (question.answerType === 'choice') {
+      return (
+        <div>
+          <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>🏰 Compare the ratios!</div>
+          <div style={{ fontSize: 20, fontFamily: 'Nunito, sans-serif', fontWeight: 600, color: '#c4b5fd', marginBottom: 20, lineHeight: 1.6 }}>
+            {question.display}
+          </div>
+          <ChoiceButtons choices={question.choices} onAnswer={(c) => onAnswer(question.choices.indexOf(c))} feedback={feedback} />
+        </div>
+      );
+    }
+    
+    return (
+      <div>
+        <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>🏰 Build with ratios!</div>
+        <div style={{ fontSize: 18, fontFamily: 'Nunito, sans-serif', fontWeight: 600, color: '#c4b5fd', marginBottom: 20, lineHeight: 1.6 }}>
+          {question.display}
+        </div>
+        <ChoiceButtons choices={question.choices} onAnswer={onAnswer} feedback={feedback} correctAnswer={question.answer} />
+      </div>
+    );
+  }
+
+  function QuestChallengeQ({ question, onAnswer, feedback }) {
+    return (
+      <div>
+        <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)', marginBottom: 12 }}>⚔️ Solve the quest!</div>
+        <div style={{ fontSize: 17, fontFamily: 'Nunito, sans-serif', fontWeight: 600, color: '#fde68a', marginBottom: 20, lineHeight: 1.7, background: 'rgba(251,191,36,0.1)', padding: '16px', borderRadius: 12, border: '1px solid rgba(251,191,36,0.3)' }}>
+          {question.display}
+        </div>
+        <ChoiceButtons choices={question.choices} onAnswer={onAnswer} feedback={feedback} correctAnswer={question.answer} />
+      </div>
+    );
+  }
+
+  // ─── HOME SCREEN ─────────────────────────────────────────
+  function HomeScreen({ onStart }) {
+    const [hovered, setHovered] = useState(null);
+    const progress = loadProgress();
+
+    return (
+      <div style={{ minHeight: '100vh', position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <ParticleCanvas />
+
+        <div style={{ textAlign: 'center', marginBottom: 12 }}>
+          <div style={{ fontSize: 72, marginBottom: 8, animation: 'sparkle 2s ease-in-out infinite' }}>✨</div>
+          <h1 style={{
+            fontFamily: 'Cinzel, serif', fontSize: 'clamp(42px, 10vw, 68px)', fontWeight: 700,
+            background: 'linear-gradient(90deg, #a78bfa, #fbbf24, #6ee7b7, #a78bfa)',
+            backgroundSize: '200% auto',
+            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
+            animation: 'titleShimmer 3s linear infinite'
+          }}>NUMERIA</h1>
+          <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 18, fontFamily: 'Nunito, sans-serif', marginTop: 6, fontStyle: 'italic' }}>
+            Where Math Meets Magic ✨
+          </p>
+        </div>
+
+        <div style={{ background: 'rgba(139,92,246,0.2)', border: '1px solid rgba(139,92,246,0.4)', borderRadius: 20, padding: '6px 18px', fontSize: 14, color: '#c4b5fd', fontWeight: 700, marginBottom: 28 }}>
+          🎯 Ages 8–12
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, width: '100%', maxWidth: 600, marginBottom: 32 }}>
+          {MODES.map(m => {
+            const p = progress[m.id] || {};
+            return (
+              <button key={m.id} onClick={() => onStart(m.id)}
+                onMouseEnter={() => setHovered(m.id)} onMouseLeave={() => setHovered(null)}
+                style={{
+                  background: hovered === m.id ? `${m.color}33` : 'rgba(255,255,255,0.07)',
+                  border: `2px solid ${hovered === m.id ? m.color : 'rgba(255,255,255,0.12)'}`,
+                  borderRadius: 22, padding: '22px 18px', cursor: 'pointer', color: '#fff',
+                  textAlign: 'left', transition: 'all 0.25s', transform: hovered === m.id ? 'translateY(-4px) scale(1.02)' : 'scale(1)',
+                  boxShadow: hovered === m.id ? `0 8px 30px ${m.color}44` : 'none'
+                }}>
+                <div style={{ fontSize: 40, marginBottom: 8 }}>{m.icon}</div>
+                <div style={{ fontFamily: 'Fredoka, sans-serif', fontSize: 20, fontWeight: 700 }}>{m.label}</div>
+                <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>{m.desc}</div>
+                {p.highScore > 0 && (
+                  <div style={{ fontSize: 12, color: 'rgba(251,191,36,0.8)', marginTop: 8 }}>
+                    🏆 Best: {p.highScore} pts
+                  </div>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 20, padding: '20px 28px', maxWidth: 500, width: '100%', border: '1px solid rgba(255,255,255,0.1)' }}>
+          <div style={{ fontFamily: 'Fredoka, sans-serif', fontSize: 18, fontWeight: 700, marginBottom: 10, color: '#c4b5fd' }}>📖 How to Play</div>
+          <div style={{ fontSize: 14, color: 'rgba(255,255,255,0.75)', lineHeight: 1.8 }}>
+            <div>🎯 <strong>Choose your quest</strong> and start your journey!</div>
+            <div>⭐ <strong>Answer 5 correctly</strong> to level up (max Level 10)</div>
+            <div>🔥 <strong>Build streaks</strong> for bonus points</div>
+            <div>❤️ <strong>3 lives per game</strong> — learn from mistakes!</div>
+            <div>📚 <strong>Educational feedback</strong> explains every answer</div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── GAME OVER SCREEN ────────────────────────────────────
+  function GameOverScreen({ score, level, bestStreak, totalCorrect, mode, onRestart, onHome }) {
+    const getRank = () => {
+      if (score >= 250) return { label: 'Archmage Supreme', emoji: '👑', color: '#fbbf24' };
+      if (score >= 200) return { label: 'Master Wizard', emoji: '🧙', color: '#f97316' };
+      if (score >= 150) return { label: 'Grand Sorcerer', emoji: '🔮', color: '#a78bfa' };
+      if (score >= 100) return { label: 'Skilled Mage', emoji: '⭐', color: '#6ee7b7' };
+      if (score >= 50)  return { label: 'Apprentice', emoji: '📚', color: '#60a5fa' };
+      return { label: 'Novice', emoji: '✨', color: '#94a3b8' };
+    };
+    const rank = getRank();
+
+    return (
+      <div style={{ minHeight: '100vh', position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <ParticleCanvas />
+        <div style={{ background: 'rgba(255,255,255,0.07)', backdropFilter: 'blur(12px)', borderRadius: 28, border: '1px solid rgba(255,255,255,0.12)', padding: '40px 36px', textAlign: 'center', maxWidth: 420, width: '100%', animation: 'slideUp 0.4s ease' }}>
+          <div style={{ fontSize: 68 }}>{rank.emoji}</div>
+          <h2 style={{ fontFamily: 'Cinzel, serif', fontSize: 38, color: rank.color, marginTop: 8 }}>Quest Complete!</h2>
+          <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 16, marginTop: 6 }}>You have earned the title of</p>
+          <p style={{ fontFamily: 'Fredoka, sans-serif', fontSize: 26, fontWeight: 700, color: rank.color, marginTop: 4 }}>{rank.label}</p>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 28 }}>
+            {[
+              { label: 'Score', value: score, icon: '✨' },
+              { label: 'Level', value: level, icon: '📊' },
+              { label: 'Best Streak', value: bestStreak, icon: '🔥' },
+            ].map(s => (
+              <div key={s.label} style={{ background: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: '14px 8px' }}>
+                <div style={{ fontSize: 24 }}>{s.icon}</div>
+                <div style={{ fontFamily: 'Fredoka, sans-serif', fontSize: 28, fontWeight: 700 }}>{s.value}</div>
+                <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.5)' }}>{s.label}</div>
+              </div>
+            ))}
+          </div>
+
+          <div style={{ background: 'rgba(139,92,246,0.15)', borderRadius: 14, padding: '12px', marginTop: 20 }}>
+            <div style={{ fontSize: 13, color: 'rgba(255,255,255,0.6)' }}>Total Correct Answers</div>
+            <div style={{ fontSize: 32, fontFamily: 'Fredoka, sans-serif', fontWeight: 700, color: '#c4b5fd' }}>{totalCorrect}</div>
+          </div>
+
+          <div style={{ display: 'flex', gap: 12, marginTop: 32, justifyContent: 'center', flexWrap: 'wrap' }}>
+            <button onClick={onRestart} style={{
+              background: 'linear-gradient(135deg, #8b5cf6, #a78bfa)', border: 'none', color: '#fff',
+              borderRadius: 18, padding: '14px 28px', fontSize: 17, fontFamily: 'Fredoka, sans-serif', fontWeight: 700,
+              cursor: 'pointer', transition: 'transform 0.2s'
+            }}
+              onMouseEnter={e => e.target.style.transform = 'scale(1.06)'}
+              onMouseLeave={e => e.target.style.transform = 'scale(1)'}
+            >🔄 Try Again</button>
+            <button onClick={onHome} style={{
+              background: 'rgba(255,255,255,0.1)', border: '2px solid rgba(255,255,255,0.2)', color: '#fff',
+              borderRadius: 18, padding: '14px 28px', fontSize: 17, fontFamily: 'Fredoka, sans-serif', fontWeight: 700,
+              cursor: 'pointer', transition: 'transform 0.2s'
+            }}
+              onMouseEnter={e => e.target.style.transform = 'scale(1.06)'}
+              onMouseLeave={e => e.target.style.transform = 'scale(1)'}
+            >🏰 Home</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const root = ReactDOM.createRoot(document.getElementById('root'));
+  root.render(<App />);
+  </script>
+</body>
+</html>
